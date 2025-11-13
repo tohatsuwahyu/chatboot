@@ -307,13 +307,12 @@
       }
     }
 
-    async function sendToBackend() {
+       async function sendToBackend() {
       // Cari pesan user terakhir (lebih aman)
       const lastUserEntry = [...conversation].reverse().find(m => m.role === "user");
       const lastUserText = lastUserEntry ? lastUserEntry.text : "";
 
       if (!lastUserText) {
-        // Safety guard kalau entah kenapa tidak ada pesan user
         showTyping(false);
         sendBtn.disabled = false;
         userInput.disabled = false;
@@ -323,28 +322,35 @@
       try {
         const res = await fetch(BACKEND_URL, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          // PENTING: jangan set Content-Type agar tidak memicu CORS preflight
           body: JSON.stringify({
             history: conversation,
             lastUserMessage: lastUserText,
           }),
         });
 
+        const rawText = await res.text();
+        console.log("STATUS:", res.status);
+        console.log("RAW RESPONSE:", rawText);
+
         if (!res.ok) {
-          throw new Error("Response tidak OK, status: " + res.status);
+          throw new Error("Response tidak OK, status: " + res.status + ", body: " + rawText);
         }
 
-        const data = await res.json();
-        const reply = data.reply || "Maaf, terjadi kesalahan saat memproses jawaban.";
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch (e) {
+          throw new Error("Gagal parse JSON: " + e + " | raw=" + rawText);
+        }
 
+        const reply = data.reply || "Maaf, terjadi kesalahan saat memproses jawaban.";
         conversation.push({ role: "model", text: reply });
         addMessage(reply, "bot");
 
       } catch (err) {
-        console.error(err);
-        const fallback = "Maaf, server sedang bermasalah. Coba beberapa saat lagi ya.";
+        console.error("FETCH ERROR:", err);
+        const fallback = "Maaf, server sedang bermasalah.\nDetail: " + err.message;
         conversation.push({ role: "model", text: fallback });
         addMessage(fallback, "bot");
       } finally {
@@ -389,3 +395,4 @@
 
 </body>
 </html>
+
